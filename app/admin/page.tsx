@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 
 const API_BASE = "";
 
@@ -91,14 +92,13 @@ function BlacklistTab() {
         setLoading(true);
         try {
             const res = await fetch(`${API_BASE}/api/blacklist`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             setEntries(data.entries || []);
         } catch (err) {
-            setEntries([
-                { id: "1", wxid: "wxid_abc123", nickname: "代写小王", email: "spam@qq.com", reason: "代写", reported_by: "管理员", created_at: "2025-04-14", status: "active" },
-                { id: "2", wxid: "wxid_def456", nickname: "广告哥", email: "ad@163.com", reason: "广告", reported_by: "张三", created_at: "2025-04-14", status: "active" },
-                { id: "3", wxid: "wxid_ghi789", nickname: "骗子小李", email: "scam@gmail.com", reason: "诈骗", reported_by: "李四", created_at: "2025-04-13", status: "removed" },
-            ]);
+            console.error(err);
+            setEntries([]);
+            setToast({ message: "黑名单读取失败，请查看终端报错", type: "error" });
         }
         setLoading(false); 
     }, []);
@@ -111,23 +111,20 @@ function BlacklistTab() {
             return;
         }
         try {
-            await fetch(`${API_BASE}/api/blacklist`, {
+            const res = await fetch(`${API_BASE}/api/blacklist`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(form)
             });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            await fetchBlacklist();
             showToast("添加成功");
-        } catch {
-            setEntries(prev => [...prev, {
-                id: String(prev.length + 1), ...form,
-                reported_by: "管理员",
-                created_at: new Date().toISOString().split("T")[0],
-                status: "active"
-            }]);
-            showToast("添加成功（本地模拟）");
+            setForm({ wxid: "", nickname: "", email: "", reason: "代写" });
+            setShowForm(false);
+        } catch (err) {
+            console.error(err);
+            showToast("添加失败，请查看终端报错", "error");
         }
-        setForm({ wxid: "", nickname: "", email: "", reason: "代写" });
-        setShowForm(false);
     };
 
     const handleRemove = async (id: string) => {
@@ -137,11 +134,12 @@ function BlacklistTab() {
         const newStatus = entry.status === "active" ? "removed" : "active";
 
         try {
-            await fetch("/api/blacklist/update", {
+            const res = await fetch("/api/blacklist/update", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ id, status: newStatus })
             });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             setEntries(prev => prev.map(e => e.id === id ? { ...e, status: newStatus } : e));
             showToast("状态更新成功");
         } catch {
@@ -299,18 +297,23 @@ function ReportsTab() {
 
     useEffect(() => {
         fetch('/api/reports')
-            .then(res => res.json())
-            .then(data => setReports(data.entries || []));
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
+            .then(data => setReports(data.entries || []))
+            .catch(err => console.error("Failed to load reports:", err));
     }, []);
 
     const handleAction = async (id: string, action: string) => {
         try {
             const url = action === 'approved' ? '/api/reports/approve' : '/api/reports/reject';
-            await fetch(url, {
+            const res = await fetch(url, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ report_id: id })
             });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             setReports(prev => prev.map(r => r.id === id ? { ...r, status: action } : r));
             showToast(action === 'approved' ? '审核通过并加入黑名单' : '驳回');
         } catch {
@@ -394,12 +397,7 @@ function KeywordsTab() {
     const [text, setText] = useState("");
     const [result, setResult] = useState<{ flagged: boolean; matches: Array<{ keyword: string; category: string }> } | null>(null);
     const [checking, setChecking] = useState(false);
-    const [keywords, setKeywords] = useState([
-        { id: "1", keyword: "代写", category: "代写" },
-        { id: "2", keyword: "essay代做", category: "代写" },
-        { id: "3", keyword: "加V", category: "广告" },
-        { id: "4", keyword: "低价转租", category: "广告" },
-    ]);
+    const [keywords, setKeywords] = useState<Array<{ id: string; keyword: string; category: string; created_at: string }>>([]);
     const [newKw, setNewKw] = useState({ keyword: "", category: "代写" });
     const [toast, setToast] = useState({ message: "", type: "" });
 
@@ -407,6 +405,20 @@ function KeywordsTab() {
         setToast({ message, type });
         setTimeout(() => setToast({ message: "", type: "" }), 3000);
     };
+
+    const fetchKeywords = useCallback(async () => {
+        try {
+            const res = await fetch(`${API_BASE}/api/keywords`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            setKeywords(data.entries || []);
+        } catch (err) {
+            console.error(err);
+            setToast({ message: "关键词读取失败", type: "error" });
+        }
+    }, []);
+
+    useEffect(() => { fetchKeywords(); }, [fetchKeywords]);
 
     const handleCheck = async () => {
         if (!text.trim()) return;
@@ -417,31 +429,47 @@ function KeywordsTab() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ text })
             });
-            const data = await res.json();
-            setResult(data);
-        } catch {
-            const matches = keywords.filter(k => text.includes(k.keyword));
-            setResult({
-                flagged: matches.length > 0,
-                matches: matches.map(k => ({ keyword: k.keyword, category: k.category }))
-            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            setResult(await res.json());
+        } catch (err) {
+            console.error(err);
+            setResult(null);
+            showToast("检测失败", "error");
         }
         setChecking(false);
     };
 
-    const handleAddKeyword = () => {
+    const handleAddKeyword = async () => {
         if (!newKw.keyword.trim()) {
             showToast("关键词不能为空", "error");
             return;
         }
-        setKeywords(prev => [...prev, { id: String(prev.length + 1), ...newKw }]);
-        setNewKw({ keyword: "", category: "代写" });
-        showToast("关键词添加成功");
+        try {
+            const res = await fetch(`${API_BASE}/api/keywords`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(newKw)
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            await fetchKeywords();
+            setNewKw({ keyword: "", category: "代写" });
+            showToast("关键词添加成功");
+        } catch (err) {
+            console.error(err);
+            showToast("关键词添加失败", "error");
+        }
     };
 
-    const handleRemoveKeyword = (id: string) => {
-        setKeywords(prev => prev.filter(k => k.id !== id));
-        showToast("关键词移除成功");
+    const handleRemoveKeyword = async (id: string) => {
+        try {
+            const res = await fetch(`${API_BASE}/api/keywords?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            await fetchKeywords();
+            showToast("关键词移除成功");
+        } catch (err) {
+            console.error(err);
+            showToast("关键词移除失败", "error");
+        }
     };
 
     const categoryColors: { [key: string]: { bg: string; text: string } } = {
@@ -471,6 +499,11 @@ function KeywordsTab() {
                     onClick={() => { setText(""); setResult(null); }}
                     style={{ background: "#3b82f6", color: "#fff", border: "1px solid #3b82f6", padding: "10px 20px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}
                 >清除</button>
+                <button
+                    onClick={handleCheck}
+                    disabled={checking}
+                    style={{ background: "#10b981", color: "#fff", border: "1px solid #10b981", padding: "10px 20px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}
+                >{checking ? "检测中..." : "检测"}</button>
                 </div>
 
                 {/* Result */}
@@ -539,6 +572,7 @@ function KeywordsTab() {
                     }}>
                         <span style={{ fontWeight: 600 }}>{k.keyword}</span>
                         <span style={{ fontSize: 11, color: "#6b7280" }}>({k.category})</span>
+                        {k.created_at && <span style={{ fontSize: 11, color: "#374151" }}>{k.created_at}</span>}
                         <span
                             onClick={() => handleRemoveKeyword(k.id)}
                             style={{ marginLeft: 2, cursor: "pointer", opacity: 0.5, fontSize: 14 }}
@@ -555,8 +589,14 @@ function KeywordsTab() {
 
 
 //Main APP
-export default function AdminPage() {
-    const [activeTab, setActiveTab] = useState("blacklist");
+function AdminContent() {
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const activeTab = searchParams.get("tab") || "blacklist";
+
+    const setActiveTab = (tabId: string) => {
+        router.push(`/admin?tab=${tabId}`);
+    };
 
     return (
         <div style={{ minHeight: "100vh", background: "#f3f4f6", fontFamily: "'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", }}>
@@ -608,5 +648,14 @@ export default function AdminPage() {
                 {activeTab === "reports" && <ReportsTab />}
             </div>
         </div>
+    );
+}
+
+// useSearchParams 需要 Suspense 包裹，否则生产构建会失败
+export default function AdminPage() {
+    return (
+        <Suspense>
+            <AdminContent />
+        </Suspense>
     );
 }

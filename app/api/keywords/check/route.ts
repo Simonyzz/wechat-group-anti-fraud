@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
     const keywordIndex = 1; // 假设关键词在第二列
     const categoryIndex = 2; // 假设分类在第三列
 
-    const matches = data.filter((row) => text.includes(row[keywordIndex]));
+    const matches = data.filter((row) => row[keywordIndex] && text.includes(row[keywordIndex]));
 
     return NextResponse.json({ 
         flagged: matches.length > 0,

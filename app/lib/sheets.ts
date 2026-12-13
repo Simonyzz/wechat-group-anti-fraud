@@ -21,7 +21,7 @@ export async function appendRow(sheetName: string, rowData: any[]) {
     await sheets.spreadsheets.values.append({
         spreadsheetId: SPREADSHEET_ID,
         range: `${sheetName}!A:Z`,
-        valueInputOption: "USER_ENTERED",
+        valueInputOption: "RAW", // 按原文写入，避免用户输入被当作公式执行
         requestBody: {
             values: [rowData],
         },

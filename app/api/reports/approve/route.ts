@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
         range: `reports!${statusColumn}${rowIndex + 1}`,
-        valueInputOption: "USER_ENTERED",
+        valueInputOption: "RAW",
         requestBody: {
             values: [["approved"]],
         },
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
             await sheets.spreadsheets.values.update({
                 spreadsheetId: SPREADSHEET_ID,
                 range: `blacklist!${statusColumn}${existingIndex + 1}`,
-                valueInputOption: "USER_ENTERED",
+                valueInputOption: "RAW",
                 requestBody: {
                     values: [["active"]],
                 },

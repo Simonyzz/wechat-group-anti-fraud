@@ -8,6 +8,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "缺少必要参数" }, { status: 400 });
     }
 
+    if (status !== "active" && status !== "removed") {
+        return NextResponse.json({ error: "状态值无效" }, { status: 400 });
+    }
+
     const rows = await getSheetData("blacklist");
     const headers = rows[0];
     const rowIndex = rows.findIndex((r, i) => i > 0 && r[0] === id);
@@ -22,7 +26,7 @@ export async function POST(request: NextRequest) {
     await sheets.spreadsheets.values.update({
         spreadsheetId: SPREADSHEET_ID,
         range: `blacklist!${statusColumn}${rowIndex + 1}`,
-        valueInputOption: "USER_ENTERED",
+        valueInputOption: "RAW",
         requestBody: {
             values: [[status]],
         },
