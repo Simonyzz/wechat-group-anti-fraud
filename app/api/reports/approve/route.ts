@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
     await appendRow("blacklist", [
         newId,
         targetWxid,
-        "",
+        report[headers.indexOf("target_nickname")] || "",
         targetEmail,
         reason,
         report[reporterNameIdx] || "未知",

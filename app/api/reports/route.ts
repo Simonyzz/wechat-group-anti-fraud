@@ -30,8 +30,8 @@ export async function POST(request: NextRequest) {
     }
     const { target_wxid, target_nickname, target_email, description, reporter_name, reporter_email } = body;
 
-    if (!target_wxid && !target_email) {
-        return NextResponse.json({ error: "请提供被举报人的微信名或邮箱" }, { status: 400 });
+    if (!target_wxid && !target_nickname && !target_email) {
+        return NextResponse.json({ error: "请至少提供被举报人的微信号、昵称或邮箱" }, { status: 400 });
     }
 
     const rows = await getSheetData("reports");

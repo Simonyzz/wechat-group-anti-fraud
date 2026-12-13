@@ -77,6 +77,7 @@ export default function ReportPage() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     target_wxid: formData.target_wxid,
+                    target_nickname: formData.target_nickname,
                     target_email: formData.target_email,
                     description: `[${formData.category}] ${formData.target_nickname ? `昵称: ${formData.target_nickname}, ` : ""}${formData.description}`,
                     reporter_name: formData.reporter_name,
