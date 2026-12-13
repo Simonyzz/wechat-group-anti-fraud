@@ -45,7 +45,7 @@ export default function ReportPage() {
         if (!formData.category) {
             return "请选择举报类别";
         }
-        if (!formData.description.trim() || formData.description.length < 10) {
+        if (!formData.description.trim()) {
             return "请提供举报描述";
         }
         if (!formData.reporter_name.trim()) {
